@@ -1,0 +1,88 @@
+name: Build Teslink personal-test APKs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Require an archive password
+        env:
+          TESLINK_APK_PASSWORD: ${{ secrets.TESLINK_APK_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TESLINK_APK_PASSWORD)) {
+            throw 'Add the TESLINK_APK_PASSWORD repository Actions secret before running this workflow.'
+          }
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android build components
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = $env:ANDROID_HOME
+          if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
+          if (-not $sdk) { throw 'Android SDK not found on runner' }
+          $manager = Join-Path $sdk 'cmdline-tools/latest/bin/sdkmanager.bat'
+          if (!(Test-Path $manager)) {
+            $manager = (Get-ChildItem (Join-Path $sdk 'cmdline-tools') -Filter sdkmanager.bat -Recurse | Select-Object -First 1).FullName
+          }
+          if (!$manager) { throw 'sdkmanager.bat not found' }
+          & $manager "--sdk_root=$sdk" 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
+          if ($LASTEXITCODE -ne 0) { throw 'SDK installation failed' }
+          "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV
+          "ANDROID_SDK_ROOT=$sdk" >> $env:GITHUB_ENV
+
+      - name: Build and test the controller library
+        run: |
+          .\gradlew.bat --no-daemon testDebugUnitTest lintDebug assembleDebug
+          if ($LASTEXITCODE -ne 0) { throw 'Controller checks failed' }
+
+      - name: Build both APKs using the upstream scripts
+        run: |
+          .\tools\Build-App.ps1
+          .\tools\Build-Receiver.ps1
+
+      - name: Verify the two APK signatures
+        run: |
+          $signer = Join-Path $env:ANDROID_SDK_ROOT 'build-tools/35.0.0/apksigner.bat'
+          $apks = @('.tooling/Teslink-1.4.2-debug.apk', '.tooling/Teslink-Receiver-1.4.2-debug.apk')
+          $digests = foreach ($apk in $apks) {
+            $result = & $signer verify --print-certs $apk
+            if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $apk" }
+            $hash = ($result | Select-String 'Signer #1 certificate SHA-256 digest:').Line
+            if (!$hash) { throw "Certificate digest not found: $apk" }
+            $hash.Split(':', 2)[1].Trim()
+          }
+          if ($digests.Count -ne 2 -or $digests[0] -ne $digests[1]) { throw 'APK signing certificates differ' }
+          Write-Host 'Both APKs have the same valid signing certificate.'
+
+      - name: Encrypt the APK archive for personal testing
+        env:
+          TESLINK_APK_PASSWORD: ${{ secrets.TESLINK_APK_PASSWORD }}
+        run: |
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          if (!(Test-Path $sevenZip)) { throw '7-Zip not found' }
+          & $sevenZip a -t7z -mhe=on "-p$env:TESLINK_APK_PASSWORD" '.tooling/Teslink-1.4.2-personal-test.7z' '.tooling/Teslink-1.4.2-debug.apk' '.tooling/Teslink-Receiver-1.4.2-debug.apk'
+          if ($LASTEXITCODE -ne 0) { throw 'Archive creation failed' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Teslink-1.4.2-personal-test
+          path: .tooling/Teslink-1.4.2-personal-test.7z
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: true
