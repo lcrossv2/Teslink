@@ -114,7 +114,7 @@ class HubPreferences(context: Context) {
 
     fun publish() {
         HubRuntime.automationEnabled = automationEnabled
-        HubRuntime.hotspotStrategy = if (hotspotAutomationApproved) "Opt-in OPPO Settings assistance" else "System tethering settings"
+        HubRuntime.hotspotStrategy = if (hotspotAutomationApproved) "Opt-in hotspot Settings assistance" else "System tethering settings"
         HubRuntime.carSelected = carAddress != null
         HubRuntime.disconnectGraceSeconds = graceSeconds
         HubRuntime.stopOnDisconnect = stopOnDisconnect

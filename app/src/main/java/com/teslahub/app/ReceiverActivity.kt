@@ -90,7 +90,7 @@ class ReceiverActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2))
         val battery = DriveUi.card(this, root)
         battery.addView(DriveUi.text(this, "Battery & background", 20f, bold = true))
-        battery.addView(DriveUi.text(this, "Teslink's connection monitor waits for Bluetooth events without holding a wake lock in standby. On ColorOS, allow background activity for Teslink and Teslink Receiver. Internet sharing, navigation and active projection affect battery use.", 14f, p.muted))
+        battery.addView(DriveUi.text(this, "Teslink's connection monitor waits for Bluetooth events without holding a wake lock in standby. On ColorOS or HyperOS, allow background activity for Teslink and Teslink Receiver; on HyperOS, consider No restrictions if background operation is interrupted. Internet sharing, navigation and active projection affect battery use.", 14f, p.muted))
         DriveUi.gap(this, battery, 12)
         battery.addView(DriveUi.button(this, "App battery & permissions") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))

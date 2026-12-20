@@ -1,5 +1,5 @@
 <resources>
     <string name="teslink_name" translatable="false">Teslink</string>
     <string name="hotspot_service_name">Teslink · Drive assistance</string>
-    <string name="hotspot_service_description">Optional Settings assistance. With separate approval for each action, Teslink briefly opens OPPO Settings to operate only Personal Hotspot, or Android Auto Settings to start or stop only the headunit server. It checks these screens only during a requested action, remains idle otherwise, and does not collect or send screen content. It does not operate Waze, Spotify or other apps and cannot unlock your phone. Disable this service here at any time.</string>
+    <string name="hotspot_service_description">Optional Settings assistance. With separate approval for each action, Teslink briefly opens supported phone Settings (OPPO/ColorOS or experimental Portuguese Xiaomi/HyperOS) to operate only the main hotspot switch, or Android Auto Settings to start or stop only the headunit server. It checks these screens only during a requested action, remains idle otherwise, and does not collect or send screen content. It does not operate Waze, Spotify or other apps and cannot unlock your phone. Disable this service here at any time.</string>
 </resources>

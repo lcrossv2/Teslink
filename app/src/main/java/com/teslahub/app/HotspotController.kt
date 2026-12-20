@@ -16,7 +16,7 @@ object HotspotController {
     fun available(context: Context): Boolean = DriveAssistance.state(context, HubPreferences(context).hotspotAutomationApproved) == DriveAssistanceState.READY
     fun setup(activity: Activity) {
         AlertDialog.Builder(activity).setTitle("Optional hotspot assistance")
-            .setMessage("Teslink briefly opens OPPO Settings and changes only Personal Hotspot during a requested action. It stays idle otherwise, does not collect screen content and cannot unlock the phone.\n\nEnable Teslink · Drive assistance in Accessibility settings. This approves hotspot assistance only; Android Auto settings assistance has a separate opt-in.")
+            .setMessage("Teslink briefly opens the phone's Settings and changes only the main hotspot switch on supported OPPO/ColorOS or experimental Portuguese Xiaomi/HyperOS layouts. Unknown layouts require manual control. It stays idle otherwise, does not collect screen content and cannot unlock the phone.\n\nEnable Teslink · Drive assistance in Accessibility settings. This approves hotspot assistance only; Android Auto settings assistance has a separate opt-in.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Open Accessibility settings") { _, _ ->
                 HubPreferences(activity).hotspotAutomationApproved = true
