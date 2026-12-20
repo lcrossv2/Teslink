@@ -2,6 +2,15 @@ name: Build Teslink personal-test APKs
 
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/develop]
+    paths:
+      - 'app/**'
+      - 'third_party/**'
+      - 'tools/**'
+      - '**.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/build-personal-apks.yml'
 
 permissions:
   contents: read
