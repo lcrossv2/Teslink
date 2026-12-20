@@ -50,7 +50,12 @@ $taskBuildOutput = if ($Headless) { 'build/teslink-receiver' } else { 'app/build
 $taskApplicationId = if ($Headless) { 'com.teslahub.receiver' } else { 'com.teslahub.app' }
 $taskVersion = '1.4.2'
 $taskArtifactPrefix = if ($Headless) { 'Teslink-Receiver' } else { 'Teslink' }
-$taskArtifactName = "$taskArtifactPrefix-$taskVersion-debug.apk"
+# Keep the signed package version unchanged; suffix only the exported artifact.
+$taskArtifactVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ArtifactVersion.txt') -Raw).Trim()
+if ($taskArtifactVersion -notmatch ('^' + [regex]::Escape($taskVersion) + '\.[0-9]+$')) {
+    throw 'ArtifactVersion.txt must contain the upstream version followed by a numeric personal revision'
+}
+$taskArtifactName = "$taskArtifactPrefix-$taskArtifactVersion-debug.apk"
 $taskApks = @(Get-ChildItem -LiteralPath (Join-Path $taskSource $taskBuildOutput) -Recurse -Filter "${taskApplicationId}_${taskVersion}_debug.apk")
 if ($taskApks.Count -ne 1) { throw 'Expected exactly one APK for the requested Teslink package' }
 $taskArtifact = Join-Path $taskWorkspace ".tooling/$taskArtifactName"

@@ -32,7 +32,7 @@ The build script fetches the pinned upstream source to .tooling/receiver-source.
 .\tools\Build-Receiver.ps1
 ```
 
-Set JAVA_HOME and ANDROID_SDK_ROOT (or ANDROID_HOME) to your own tools. The script validates the pinned revision and patch, builds arm64-v8a with JDK 17, Gradle 8.14.4, AGP 8.13.2, Kotlin 2.2.20, SDK 36, NDK 29.0.14206865 and CMake 3.22.1, and exports `.tooling/Teslink-1.4.2-debug.apk`. Build-Receiver.ps1 selects the headless manifest and exports `.tooling/Teslink-Receiver-1.4.2-debug.apk`. The root build produces the controller AAR and runs its tests. Use -Offline after the first successful dependency download. Kotlin incremental remains disabled.
+Set JAVA_HOME and ANDROID_SDK_ROOT (or ANDROID_HOME) to your own tools. The script validates the pinned revision and patch, builds arm64-v8a with JDK 17, Gradle 8.14.4, AGP 8.13.2, Kotlin 2.2.20, SDK 36, NDK 29.0.14206865 and CMake 3.22.1, and exports `.tooling/Teslink-1.4.2.1-debug.apk`. Build-Receiver.ps1 selects the headless manifest and exports `.tooling/Teslink-Receiver-1.4.2.1-debug.apk`. The fourth component is the personal artifact revision from `tools/ArtifactVersion.txt`; the APK package version remains unchanged. The root build produces the controller AAR and runs its tests. Use -Offline after the first successful dependency download. Kotlin incremental remains disabled.
 
 ## Native and transitive dependencies
 
