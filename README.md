@@ -9,7 +9,7 @@ Teslink is an Android project that combines local Tesla browser projection, Andr
 - **Android Auto — Tesla** — a separate headless receiver forwards Android Auto H.264 frames to a local browser, with browser control and optional browser audio.
 - **Connection & preferences** — select your own paired Tesla and configure independent automation settings, disconnect delay, appearance and receiver preferences.
 
-Automatic hotspot assistance currently recognizes an OPPO / ColorOS Settings layout. Other Android manufacturers and OS versions may need an adaptation. Manual controls remain available. See [Adapting Teslink to your phone](DEVICE_COMPATIBILITY.md), including a prompt for an AI coding assistant.
+Automatic hotspot assistance recognizes an OPPO / ColorOS Settings layout; this fork additionally includes experimental support for the Portuguese Xiaomi HyperOS 3 hotspot page (physical validation pending). Other Android manufacturers and OS versions may need an adaptation. Manual controls remain available. See [Adapting Teslink to your phone](DEVICE_COMPATIBILITY.md), including a prompt for an AI coding assistant.
 
 ## Set up
 

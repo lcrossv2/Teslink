@@ -3,6 +3,7 @@ package com.teslahub.app
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -85,7 +86,14 @@ class HotspotAccessibilityService : AccessibilityService() {
         }
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() !in SETTINGS_PACKAGES) return
-        // Only the supported OPPO/ColorOS layout is operated. Other OEM layouts stay manual.
+        // Xiaomi HyperOS: the Portuguese hotspot page was verified from its settings layout.
+        // Unknown layouts stay manual; never select a global checkbox or use screen coordinates.
+        if (root.packageName.toString() == "com.android.settings") {
+            val match = HyperOsHotspotLayout.find(root, Build.MANUFACTURER.orEmpty(), AndroidNodeAccess) ?: return
+            applySwitch(request, prefs, match.row, match.checked)
+            return
+        }
+        // Preserve the original OPPO/ColorOS layout and navigation unchanged.
         if (root.packageName.toString() != "com.oplus.wirelesssettings") return
         val titles = root.findAccessibilityNodeInfosByViewId("android:id/title")
         val title = titles.singleOrNull { it.text?.toString() in HOTSPOT_LABELS } ?: return
@@ -102,7 +110,10 @@ class HotspotAccessibilityService : AccessibilityService() {
         if (titles.none { it.text?.toString() in HOTSPOT_SETTINGS_LABELS }) return
         // The main switch must share the clickable Personal Hotspot row, not the
         // similarly named auto-off preference, USB/Bluetooth/Ethernet switches.
-        val decision = request.switch.observe(target.isChecked)
+        applySwitch(request, prefs, row, target.isChecked)
+    }
+    private fun applySwitch(request: Request, prefs: HubPreferences, row: AccessibilityNodeInfo, checked: Boolean) {
+        val decision = request.switch.observe(checked)
         if (decision == HotspotSwitchTransaction.Decision.COMPLETE) {
             if (request.automatic && request.switch.startedByThisRequest) prefs.automaticHotspotOwned = true
             if (!request.enable || !request.automatic) prefs.automaticHotspotOwned = false
@@ -134,6 +145,15 @@ class HotspotAccessibilityService : AccessibilityService() {
         val prefs = HubPreferences(this)
         if (error == null && request.enable && request.automatic && (!prefs.automationEnabled || !prefs.autoHotspotEnabled))
             HotspotController.stopAutomatic(this)
+    }
+    private object AndroidNodeAccess : HyperOsHotspotLayout.Access<AccessibilityNodeInfo> {
+        override fun info(node: AccessibilityNodeInfo) = HyperOsHotspotLayout.Info(
+            node.packageName?.toString(), node.viewIdResourceName, node.className?.toString(), node.text?.toString(),
+            node.isEnabled, node.isClickable, node.isCheckable, node.isChecked
+        )
+        override fun parent(node: AccessibilityNodeInfo): AccessibilityNodeInfo? = node.parent
+        override fun findById(node: AccessibilityNodeInfo, id: String): List<AccessibilityNodeInfo> =
+            node.findAccessibilityNodeInfosByViewId(id)
     }
     companion object {
         private val SETTINGS_PACKAGES = setOf("com.android.settings", "com.oplus.wirelesssettings")

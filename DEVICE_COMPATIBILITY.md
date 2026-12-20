@@ -1,6 +1,6 @@
 # Adapting Teslink to your Android phone
 
-Most of Teslink uses standard Android APIs. The optional automatic hotspot action is the main manufacturer-specific integration. Its current Settings matcher recognizes an OPPO / ColorOS layout. The matcher uses narrow package and resource IDs to avoid interacting with the wrong switch. A different phone may require changes to hotspot navigation, background activity and unlock recovery. Start with manual mode and enable automation after testing it on the target device.
+Most of Teslink uses standard Android APIs. The optional automatic hotspot action is the main manufacturer-specific integration. Its Settings matcher recognizes an OPPO / ColorOS layout. This fork also includes an experimental Xiaomi HyperOS 3 / Android 15 matcher for the Portuguese “Ponto de Acesso Móvel” page, based on a settings hierarchy capture. The actual start/stop behavior still needs physical validation; unrecognized layouts remain manual. The matcher uses narrow package and resource IDs to avoid interacting with the wrong switch. A different phone may require changes to hotspot navigation, background activity and unlock recovery. Start with manual mode and enable automation after testing it on the target device.
 
 ## Information to provide an AI coding assistant
 
