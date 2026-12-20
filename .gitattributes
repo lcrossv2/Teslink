@@ -1,0 +1,2 @@
+# Patch context lines intentionally contain a single space. Preserve the patch verbatim.
+third_party/open-headunit/receiver.patch -whitespace

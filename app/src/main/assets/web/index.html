@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Teslink</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/canvas-player.js" defer></script>
+  <script src="/projection-audio.js" defer></script>
+  <script src="/projection.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <button class="wordmark" data-view="home" aria-label="Teslink home"><span class="mark">T</span><span>TESLINK</span></button>
+      <span id="connection" class="connection">Connecting</span>
+    </header>
+
+    <main>
+      <section id="home" class="view active" aria-labelledby="home-title">
+        <div class="intro"><div><p class="eyebrow">LOCAL LAUNCHER</p><h1 id="home-title">Your drive, one screen.</h1></div><span class="small-note">Phone hotspot · Tesla browser</span></div>
+        <div class="launcher">
+          <button class="tile tile-wide tile-primary" id="android-auto"><span class="tile-copy"><strong>Android Auto</strong><small>Tesla projection</small></span><span class="tile-arrow">↗</span></button>
+          <button class="tile tile-wide" id="vodafone"><span class="tile-copy"><span class="tile-kicker">COMPATIBILITY CHECK</span><strong>Vodafone TV</strong><small>Inspect browser support, then open TV</small></span><span class="tile-arrow">→</span></button>
+          <button class="tile tile-utility" data-view="settings"><span class="tile-copy"><strong>Settings</strong><small>Website destinations</small></span><span class="tile-arrow">→</span></button>
+          <button class="tile tile-utility" data-view="diagnostics"><span class="tile-copy"><strong>Diagnostics</strong><small>Browser and network</small></span><span class="tile-arrow">→</span></button>
+        </div>
+      </section>
+
+      <section id="settings" class="view" aria-labelledby="settings-title">
+        <div class="section-heading"><button class="back" data-view="home">← Home</button><div><p class="eyebrow">PREFERENCES</p><h1 id="settings-title">Settings</h1></div></div>
+        <div class="panel form-panel">
+          <p>Website destinations are stored only in this browser. Links open directly. Tesla Theater fullscreen is unverified.</p>
+          <label for="vodafone-url">VODAFONE_TV_URL</label><input id="vodafone-url" type="url" spellcheck="false" autocomplete="off">
+          <div class="actions"><button class="action" id="save-settings">Save destinations</button><button class="action secondary" id="reset-settings">Reset defaults</button></div>
+          <p id="settings-result" role="status"></p>
+        </div>
+      </section>
+
+      <section id="projection" class="view" aria-label="Android Auto">
+        <div class="panel projection-panel" id="projection-panel">
+          <div id="projection-surface">
+            <div id="projection-canvas" hidden></div>
+            <video id="projection-video" playsinline muted aria-label="Android Auto projection"></video>
+          </div>
+          <section id="compact-media" aria-label="Media playback" hidden>
+            <div class="track"><small id="compact-source"></small><strong id="compact-title">Media</strong><span id="compact-artist"></span></div>
+            <div class="media-buttons">
+              <button type="button" data-media-key="0" aria-label="Previous track">⏮</button>
+              <button type="button" data-media-key="1" aria-label="Play music">▶</button>
+              <button type="button" data-media-key="2" aria-label="Next track">⏭</button>
+            </div>
+          </section>
+          <div id="projection-message">
+            <p id="projection-status" role="status" aria-live="polite">Opening Android Auto…</p>
+            <button class="action secondary" id="projection-retry" type="button" hidden>Retry video</button>
+          </div>
+          <button id="projection-menu" class="action secondary" type="button" aria-expanded="false" aria-controls="projection-tray">Controls</button>
+          <div id="projection-tray" hidden>
+           <button class="back" data-view="home">← Home</button>
+          <div id="projection-controls" hidden>
+            <button type="button" class="action secondary" id="projection-toggle">Pause</button>
+            <input id="projection-seek" type="range" min="0" max="0" step="0.05" value="0" aria-label="Seek in buffered projection">
+            <button type="button" class="action secondary" id="projection-live">Go live</button>
+            <button type="button" class="action secondary" id="projection-sound" hidden>Enable sound</button>
+            <button type="button" class="action secondary" id="projection-fullscreen">Fullscreen</button>
+            <button type="button" class="action secondary" id="projection-layout" aria-pressed="false" hidden>Media below</button>
+            <span id="projection-engine"></span>
+          </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="diagnostics" class="view" aria-labelledby="diagnostics-title">
+        <div class="section-heading"><button class="back" data-view="home">← Home</button><div><p class="eyebrow">LOCAL STATUS</p><h1 id="diagnostics-title">Diagnostics</h1></div><button class="action secondary" id="refresh">Refresh</button></div>
+        <div class="diagnostic-grid">
+          <div class="panel"><h2>Phone and network</h2><dl id="phone-data"></dl></div>
+          <div class="panel"><h2>Tesla browser</h2><dl id="browser-data"></dl></div>
+          <div class="panel"><h2>Browser features</h2><dl id="feature-data"></dl></div>
+          <div class="panel"><h2>Android Auto on phone</h2><dl id="future-data"></dl></div>
+          <div class="panel panel-wide" id="vodafone-panel">
+            <div class="panel-heading"><h2>Vodafone TV</h2><button class="action" id="open-vodafone">Open Vodafone TV ↗</button></div>
+            <p>Vodafone Portugal lists current Chrome, Edge and Firefox on Windows 10+ and Safari on macOS 11+. The Tesla browser falls outside that list. WF052 alone does not identify a failed DRM, codec or login check.</p>
+            <p id="vodafone-note" class="muted"></p>
+            <label class="park-check"><input type="checkbox" id="tv-parked"> I’m parked or using a stationary test device.</label>
+            <div class="actions">
+              <button class="action" id="tv-advanced" disabled>Run Advanced Diagnostics</button>
+              <button class="action secondary" id="tv-export">Export Diagnostic Report</button>
+            </div>
+            <details id="tv-report-copy" hidden><summary>Read or copy the exported JSON</summary><textarea readonly id="tv-report-text" rows="8" aria-label="Exported diagnostic report"></textarea></details>
+            <h3>Playback tests</h3>
+            <label for="tv-source">Public test source</label>
+            <select id="tv-source">
+              <option value="mp4">MP4 · MDN Flower</option>
+              <option value="hls">HLS · Big Buck Bunny</option>
+              <option value="dash">MPEG-DASH · Big Buck Bunny</option>
+              <option value="ccc">Live HLS · C3VOC on-air feed</option>
+              <option value="camara">Live HLS · TV Câmara</option>
+            </select>
+            <div class="actions">
+              <button class="action secondary" id="tv-play" disabled>Test Video Playback</button>
+              <button class="action secondary" id="tv-drm" disabled>Test DRM Playback</button>
+              <button class="action secondary" id="tv-stop" hidden>Stop test</button>
+            </div>
+            <p id="tv-progress" role="status" aria-live="polite"></p>
+            <div id="tv-stage"></div>
+            <p id="tv-credit" hidden>Live feed from Câmara dos Deputados, Brazil. <a href="https://www.camara.leg.br/tv/termos-de-uso" target="_blank" rel="noopener noreferrer">TV Câmara source and terms ↗</a></p>
+            <details class="tv-results"><summary>Advanced diagnostic results</summary><div id="tv-checks"></div></details>
+            <details class="tv-results"><summary>Playback results</summary><div id="tv-playback-results"></div></details>
+            <details class="tv-results"><summary>Compare with a trusted HTTPS origin</summary>
+              <p>The local hotspot uses HTTP. While parked, open Shaka’s HTTPS demo and select Angel One (Widevine). Then open Vodafone TV and check when WF052 appears. Export the report before leaving if this browser clears page state.</p>
+              <p><a href="https://shaka-project.github.io/shaka-player/demo/" target="_blank" rel="noopener noreferrer">Open Shaka’s HTTPS demo ↗</a></p>
+              <label for="tv-https-observation">HTTPS Widevine demo · observed on this device</label>
+              <select id="tv-https-observation"><option>Untested</option><option>Protected video played</option><option>Playback error</option></select>
+              <label for="tv-provider-observation">Vodafone TV · observed on this device</label>
+              <select id="tv-provider-observation"><option>Untested</option><option>WF052 before sign-in</option><option>Sign-in failed</option><option>WF052 after sign-in</option><option>Signed in, playback failed</option><option>Protected video played</option></select>
+              <p>A Vodafone TV subscription linked to My Vodafone is required. The official Android app supports watching on the phone and casting to a compatible Chromecast receiver. Tesla is not listed as a receiver. <a href="https://www.vodafone.pt/pacotes/televisao/em-todos-ecras.html" target="_blank" rel="noopener noreferrer">Vodafone’s supported devices ↗</a></p>
+            </details>
+          </div>
+          <div class="panel panel-wide"><h2>Share diagnostics</h2><p>The report includes device model, local addresses, browser user agent and capability results. It excludes cookies, account data and credentials.</p><button class="action secondary" id="download-report">Download report</button><p class="muted">The Tesla browser may not support downloads. Read the values here or use the phone status screen if needed.</p></div>
+        </div>
+      </section>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<resources>
+    <color name="teslink_dark_background">#0D0D0D</color>
+    <color name="teslink_dark_card">#181818</color>
+    <color name="teslink_dark_surface">#222222</color>
+    <color name="teslink_dark_border">#303030</color>
+    <color name="teslink_dark_text">#F5F5F5</color>
+    <color name="teslink_dark_muted">#A0A0A0</color>
+    <color name="teslink_dark_action">#E82127</color>
+    <color name="teslink_dark_success">#34C759</color>
+    <color name="teslink_dark_warning">#FFB020</color>
+    <color name="teslink_inactive">#757575</color>
+    <color name="teslink_light_background">#F5F5F5</color>
+    <color name="teslink_light_card">#FFFFFF</color>
+    <color name="teslink_light_surface">#EDEDED</color>
+    <color name="teslink_light_border">#DEDEDE</color>
+    <color name="teslink_light_text">#181818</color>
+    <color name="teslink_light_muted">#626262</color>
+    <color name="teslink_light_action">#C71820</color>
+    <color name="teslink_light_success">#087C38</color>
+    <color name="teslink_light_warning">#916000</color>
+
+    <style name="TeslinkDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/teslink_dark_action</item>
+        <item name="android:windowBackground">@color/teslink_dark_background</item>
+        <item name="android:colorBackground">@color/teslink_dark_background</item>
+        <item name="android:colorBackgroundFloating">@color/teslink_dark_card</item>
+        <item name="android:statusBarColor">@color/teslink_dark_background</item>
+        <item name="android:navigationBarColor">@color/teslink_dark_background</item>
+        <item name="android:alertDialogTheme">@style/TeslinkDarkDialog</item>
+    </style>
+    <style name="TeslinkLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/teslink_light_action</item>
+        <item name="android:windowBackground">@color/teslink_light_background</item>
+        <item name="android:colorBackgroundFloating">@color/teslink_light_card</item>
+        <item name="android:alertDialogTheme">@style/TeslinkLightDialog</item>
+    </style>
+    <style name="TeslinkDarkDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/teslink_dark_action</item>
+        <item name="android:colorBackgroundFloating">@color/teslink_dark_card</item>
+        <item name="android:textColorPrimary">@color/teslink_dark_text</item>
+        <item name="android:textColorSecondary">@color/teslink_dark_muted</item>
+    </style>
+    <style name="TeslinkLightDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/teslink_light_action</item>
+        <item name="android:colorBackgroundFloating">@color/teslink_light_card</item>
+        <item name="android:textColorPrimary">@color/teslink_light_text</item>
+        <item name="android:textColorSecondary">@color/teslink_light_muted</item>
+    </style>
+</resources>

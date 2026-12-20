@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.88"
+        android:scaleY="0.88">
+        <!-- Wireless link above the vehicle. -->
+        <path
+            android:pathData="M41,27 Q54,17 67,27 M47,34 Q54,28 61,34"
+            android:strokeColor="@color/teslink_dark_action"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:fillColor="@android:color/transparent" />
+        <!-- Minimal electric-car front, windscreen and wheels. -->
+        <path
+            android:pathData="M27,57 L34,45 Q36,41 41,41 H67 Q72,41 74,45 L81,57 Q84,60 84,64 V72 Q84,77 79,77 H29 Q24,77 24,72 V64 Q24,60 27,57 Z M27,57 H81 M31,77 V81 M77,77 V81"
+            android:strokeColor="@color/teslink_dark_text"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:fillColor="@android:color/transparent" />
+        <!-- Slim headlight signatures. -->
+        <path
+            android:pathData="M31,65 L40,67 M68,67 L77,65"
+            android:strokeColor="@color/teslink_dark_text"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:fillColor="@android:color/transparent" />
+    </group>
+</vector>

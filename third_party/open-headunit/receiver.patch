@@ -1,0 +1,973 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 27878b0..5d0167c 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -7,6 +7,11 @@ plugins {
+     kotlin("android")
+ }
+ 
++val teslinkHeadless = providers.gradleProperty("teslinkHeadless").orNull == "true"
++val teslinkRoot = file(providers.gradleProperty("teslaHubControllerRoot").get())
++val headlessSource = teslinkRoot.resolve("third_party/open-headunit/headless")
++if (teslinkHeadless) layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("teslink-receiver"))
++
+ android {
+     compileSdk = 36
+     ndkVersion = "29.0.14206865"
+@@ -74,10 +79,13 @@ android {
+ 
+     sourceSets {
+         getByName("main") {
++            java.srcDir(headlessSource.resolve("src"))
++            if (teslinkHeadless) manifest.srcFile(headlessSource.resolve("AndroidManifest.xml"))
+             assets.srcDirs("${project.layout.buildDirectory.get().asFile}/generated/assets/root")
+         }
+     }
+ 
++    sourceSets.getByName("test").java.srcDir(headlessSource.resolve("test"))
+     tasks.withType<com.android.build.gradle.tasks.MergeSourceSetFolders>().configureEach {
+         dependsOn(copyRootAssets)
+     }
+@@ -93,11 +101,13 @@ android {
+         // installs, testers) and existing users just get a normal update. Only the display name
+         // changed to Open Headunit. The code package and namespace stay openheadunit, so the
+         // applicationId deliberately differs from the namespace, like com.google.talk for Hangouts.
+-        applicationId = "com.andrerinas.headunitrevived"
+-        minSdk = 16
++        applicationId = if (teslinkHeadless) "com.teslahub.receiver" else "com.teslahub.app"
++        buildConfigField("boolean", "TESLINK_HEADLESS", teslinkHeadless.toString())
++        resValue("string", "teslink_receiver_name", "Teslink Receiver")
++        minSdk = 26
+         targetSdk = 36
+-        versionCode = 117
+-        versionName = "3.5.0-beta4"
++        versionCode = 27
++        versionName = "1.4.2"
+         setProperty("archivesBaseName", "${applicationId}_${versionName}")
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         multiDexEnabled = true
+@@ -127,6 +137,10 @@ android {
+         }
+     }
+ 
++    if (teslinkHeadless) {
++        sourceSets.getByName("github").manifest.srcFile(headlessSource.resolve("EmptyDistributionManifest.xml"))
++    }
++
+     signingConfigs {
+         getByName("debug") {
+             // storeFile = file("../keystore.jkc")
+@@ -231,6 +245,7 @@ android {
+ }
+ 
+ dependencies {
++    implementation(project(":controller"))
+     // Conscrypt (Flavor specific: 2.6.1 for Playstore 16KB alignment; 2.5.3 for Github minSdk 16)
+     "playstoreImplementation"("org.conscrypt:conscrypt-android:2.6.1")
+     "githubImplementation"("org.conscrypt:conscrypt-android:2.5.3")
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index fd5f78c..7159061 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -7,6 +7,7 @@
+         rikka.shizuku.api, rikka.shizuku.shared, rikka.shizuku.aidl, com.topjohnwu.superuser" />
+ 
+     <queries>
++        <package android:name="com.teslahub.app" />
+         <intent>
+             <action android:name="android.intent.action.MAIN" />
+             <category android:name="android.intent.category.LAUNCHER" />
+@@ -48,6 +49,7 @@
+         android:name="android.hardware.bluetooth"
+         android:required="false" />
+ 
++
+     <permission
+         android:name="com.andrerinas.openheadunit.permission.NAVIGATION_UPDATE"
+         android:protectionLevel="signature" />
+@@ -60,12 +62,10 @@
+         android:name="android.permission.NEARBY_WIFI_DEVICES"
+         android:usesPermissionFlags="neverForLocation"
+         tools:targetApi="s" />
+-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
+     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+-    <uses-permission android:name="android.permission.ACCESS_SUPERUSER" />
+     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+     <uses-permission android:name="android.permission.BROADCAST_STICKY" />
+     <uses-permission android:name="android.permission.BLUETOOTH" />
+@@ -85,7 +85,6 @@
+     <!-- Declared so the microphone type can be claimed; it is only ever requested when
+          RECORD_AUDIO is actually granted, because claiming it without throws on Android 14+. -->
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+     <!--
+         Only requested up to API 32. From API 33 (Android 13) a granted READ_LOGS makes the app a
+         privileged logd reader, which routes every `logcat` spawn through LogcatManagerService: the
+@@ -104,8 +103,8 @@
+     <application
+         android:name=".App"
+         android:hardwareAccelerated="true"
+-        android:icon="@mipmap/ic_launcher"
+-        android:label="@string/title"
++        android:icon="@drawable/ic_tesla_hub"
++        android:label="@string/teslink_name"
+         android:largeHeap="true"
+         android:supportsRtl="true"
+         tools:ignore="GoogleAppIndexingWarning">
+@@ -113,7 +112,7 @@
+         <activity
+             android:name=".aap.AapProjectionActivity"
+             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+-            android:exported="true"
++            android:exported="false"
+             android:hardwareAccelerated="true"
+             android:launchMode="singleTask"
+             android:resizeableActivity="true"
+@@ -129,7 +128,7 @@
+             instance instead of starting a fresh one.
+         -->
+         <activity
+-            android:name=".app.UsbAttachedActivity"
++            android:name=".app.UsbAttachedActivity" android:enabled="false"
+             android:directBootAware="true"
+             android:excludeFromRecents="true"
+             android:exported="true"
+@@ -146,22 +145,17 @@
+         </activity>
+ 
+ 
++        <activity android:name=".automation.TeslaHubPhoneActivity" android:exported="false"  android:theme="@style/AppTheme.Translucent" />
++        <receiver android:name=".automation.TeslaHubPhoneStopReceiver" android:exported="false"  />
++
+         <activity
+             android:name=".main.MainActivity"
+             android:configChanges="keyboardHidden|uiMode"
+             android:windowSoftInputMode="stateAlwaysHidden|adjustPan"
+-            android:exported="true"
++            android:exported="false"
+             android:launchMode="singleTask"
+             android:theme="@style/SplashTheme">
+ 
+-            <!-- Primary Launcher Filter -->
+-            <intent-filter>
+-                <action android:name="android.intent.action.MAIN" />
+-
+-                <category android:name="android.intent.category.LAUNCHER" />
+-                <category android:name="android.intent.category.DEFAULT" />
+-            </intent-filter>
+-
+             <!-- Navigation Role Registration (allows selecting as default nav app) -->
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+@@ -282,7 +276,7 @@
+              actions are refused unless the user turns on "Allow external configuration". -->
+         <receiver
+             android:name=".automation.AutomationReceiver"
+-            android:exported="true">
++            android:exported="false">
+             <intent-filter>
+                 <action android:name="com.andrerinas.openheadunit.ACTION_CONNECT" />
+                 <action android:name="com.andrerinas.openheadunit.ACTION_DISCONNECT" />
+@@ -319,6 +313,7 @@
+ 
+         <receiver
+             android:name=".app.RemoteControlReceiver"
++            android:enabled="false"
+             android:exported="true">
+             <intent-filter android:priority="1000">
+                 <action android:name="com.android.music.musicservicecommand" />
+@@ -334,6 +329,7 @@
+              covering both standard Android events and proprietary Chinese headunit broadcasts. -->
+         <receiver
+             android:name=".connection.carkey.CarKeyBroadcastReceiver"
++            android:enabled="false"
+             android:exported="true">
+             <intent-filter android:priority="1000">
+                 <action android:name="android.intent.action.MEDIA_BUTTON" />
+@@ -357,7 +353,7 @@
+         </receiver>
+ 
+         <receiver
+-            android:name=".app.BootCompleteReceiver"
++            android:name=".app.BootCompleteReceiver" android:enabled="false"
+             android:directBootAware="true"
+             android:exported="true">
+             <intent-filter>
+@@ -386,7 +382,7 @@
+         </receiver>
+ 
+         <receiver
+-            android:name=".app.AutoStartReceiver"
++            android:name=".app.AutoStartReceiver" android:enabled="false"
+             android:directBootAware="true"
+             android:exported="true">
+             <intent-filter>
+@@ -395,7 +391,7 @@
+         </receiver>
+ 
+         <receiver
+-            android:name=".app.WifiAutoStartReceiver"
++            android:name=".app.WifiAutoStartReceiver" android:enabled="false"
+             android:directBootAware="true"
+             android:exported="true">
+             <intent-filter>
+@@ -406,7 +402,7 @@
+         <activity
+             android:name=".main.AutomationActivity"
+             android:excludeFromRecents="true"
+-            android:exported="true"
++            android:exported="false"
+             android:noHistory="true"
+             android:taskAffinity=""
+             android:theme="@android:style/Theme.Translucent.NoTitleBar">
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/App.kt b/app/src/main/java/com/andrerinas/openheadunit/App.kt
+index 1048d86..fcab453 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/App.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/App.kt
+@@ -45,6 +45,12 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
+     override fun onCreate() {
+         super.onCreate()
+         instance = this
++        if (BuildConfig.TESLINK_HEADLESS) {
++            AppLog.init(null)
++            return
++        }
++        com.teslahub.app.AndroidAutoController.install(this,
++            com.andrerinas.openheadunit.automation.TeslaHubPhoneEngine(this))
+         registerActivityLifecycleCallbacks(this)
+ 
+         try {
+@@ -133,7 +139,7 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
+         unlockedInitDone = true
+ 
+         // Root support
+-        component.suExecutor.register()
++        // The single phone app does not initialize root support or another connection monitor.
+ 
+         val settings = Settings(this) // Create a Settings instance
+         AppLog.init(settings, this) // Initialize AppLog with settings for conditional logging
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+index e5dc608..26743f4 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+@@ -1012,6 +1012,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
+         registerAudioModeListener()
+ 
+         setContentView(R.layout.activity_headunit)
++        if (com.teslahub.app.HubPreferences(this).keepScreenOn)
++            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+ 
+         if (settings.showPerformanceOverlay) {
+             attachPerformanceOverlay()
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt b/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
+index f198768..9cebc77 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
+@@ -1180,6 +1180,7 @@ class AapService : Service() {
+             commManager.connectionState.value as? CommManager.ConnectionState.Disconnected else null
+         serviceScope.launch {
+             commManager.connectionState.collect { state ->
++                com.teslahub.app.DriveEvents.engineChanged(this@AapService)
+                 automaticReconnect.onStateChanged()
+                 usbReconnect.onStateChanged()
+                 if (state === initialTerminal) return@collect
+@@ -1325,7 +1326,7 @@ class AapService : Service() {
+         // than left to the loop's own 15 s poll. A wireless session also marks the P2P group as
+         // one that works, which is what keeps it up when the phone leaves later.
+         (wifiLauncherManager.active as? WifiLauncherNative)?.onSessionEstablished()
+-        if (UsbSessionQuiescePolicy.shouldAcquireWifiLock(commManager.isWirelessSession)) {
++        if (!commManager.isLoopbackSession && UsbSessionQuiescePolicy.shouldAcquireWifiLock(commManager.isWirelessSession)) {
+             acquireWifiLock()
+         }
+         // After the quiesce, which may have just stopped the P2P group: shouldStartForSession()
+@@ -1353,7 +1354,8 @@ class AapService : Service() {
+ 
+         // Start GpsLocationService and NightModeManager sensor tracking
+         AppLog.i("AapService: Starting GpsLocationService and NightModeManager since connection is established")
+-        startService(GpsLocationService.intent(this))
++        // Same-phone Android Auto already uses this phone's GPS. Avoid a second provider.
++        if (!commManager.isLoopbackSession) startService(GpsLocationService.intent(this))
+         nightModeManager?.start()
+ 
+         serviceScope.launch { commManager.startHandshake() }
+@@ -1472,7 +1474,7 @@ class AapService : Service() {
+             .setSmallIcon(R.drawable.ic_stat_aa)
+             .setPriority(NotificationCompat.PRIORITY_HIGH)
+             .setCategory(NotificationCompat.CATEGORY_ALARM)
+-            .setContentTitle(getString(R.string.app_name))
++            .setContentTitle(getString(com.teslahub.app.R.string.teslink_name))
+             .setContentText(getString(R.string.android_auto_starting))
+             .setFullScreenIntent(fullScreenPi, true)
+             .setContentIntent(fullScreenPi)
+@@ -2935,6 +2937,7 @@ class AapService : Service() {
+         try { LogExporter.stopCapture() } catch (_: Exception) {}
+         super.onDestroy()
+         instance = null
++        com.teslahub.app.DriveEvents.engineChanged(this)
+         if (killProcessOnDestroy) {
+             AppLog.i("AapService: killProcessOnDestroy is true. Triggering System.exit(0).")
+             System.exit(0)
+@@ -3456,7 +3459,7 @@ class AapService : Service() {
+                 addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+             } to 100
+         } else {
+-            Intent(this, MainActivity::class.java).apply {
++            Intent(this, com.teslahub.app.MainActivity::class.java).apply {
+                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+             } to 101
+         }
+@@ -3464,7 +3467,7 @@ class AapService : Service() {
+         val contentText = if (commManager.isConnected)
+             getString(R.string.notification_projection_active)
+         else
+-            getString(R.string.notification_service_running)
++            "Phone receiver active"
+ 
+         val showExit = CarLauncherManager.shouldShowExitButton(
+             isCarLauncherEnabled = settings.enableCarLauncher,
+@@ -3475,7 +3478,7 @@ class AapService : Service() {
+             .setSmallIcon(R.drawable.ic_stat_aa)
+             .setPriority(NotificationCompat.PRIORITY_LOW)
+             .setOngoing(true)
+-            .setContentTitle("Open Headunit")
++            .setContentTitle(getString(com.teslahub.app.R.string.teslink_name))
+             .setContentText(contentText)
+             .setContentIntent(PendingIntent.getActivity(
+                 this, requestCode, notificationIntent,
+@@ -3611,8 +3614,8 @@ class AapService : Service() {
+             .setSmallIcon(R.drawable.ic_stat_aa)
+             .setPriority(NotificationCompat.PRIORITY_HIGH)
+             .setCategory(NotificationCompat.CATEGORY_ALARM)
+-            .setContentTitle(getString(R.string.app_name))
+-            .setContentText(getString(R.string.notification_service_running))
++            .setContentTitle(getString(com.teslahub.app.R.string.teslink_name))
++            .setContentText("Phone receiver active")
+             .setFullScreenIntent(fullScreenPi, true)
+             .setContentIntent(fullScreenPi)
+             .setAutoCancel(true)
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/aap/AapTransport.kt b/app/src/main/java/com/andrerinas/openheadunit/aap/AapTransport.kt
+index 242f558..d5aa249 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapTransport.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapTransport.kt
+@@ -1286,7 +1286,9 @@ class AapTransport(
+     }
+ 
+     internal fun gainVideoFocus() {
+-        context.sendBroadcast(ProjectionActivityRequest())
++        if (com.andrerinas.openheadunit.BuildConfig.TESLINK_HEADLESS) {
++            send(VideoFocusEvent(gain = true, unsolicited = true))
++        } else context.sendBroadcast(ProjectionActivityRequest())
+     }
+ 
+     internal fun sendMediaAck(channel: Int, sessionId: Int = getSessionId(channel)) {
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/aap/AapVideo.kt b/app/src/main/java/com/andrerinas/openheadunit/aap/AapVideo.kt
+index 184aeb3..2602fd8 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapVideo.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapVideo.kt
+@@ -1,5 +1,7 @@
+ package com.andrerinas.openheadunit.aap
+ 
++import com.andrerinas.openheadunit.BuildConfig
++import com.andrerinas.openheadunit.automation.TeslinkReceiverService
+ import com.andrerinas.openheadunit.aap.protocol.messages.Messages
+ import com.andrerinas.openheadunit.decoder.video.VideoDecoder
+ import com.andrerinas.openheadunit.decoder.video.VideoFaultInjector
+@@ -93,6 +95,7 @@ internal class AapVideo(private val videoDecoder: VideoDecoder, private val sett
+     }
+ 
+     private var discardNextAssembly = false
++    private var assembledTimestampUs = -1L
+ 
+     private fun requestKeyframe(reason: String) {
+         // Above the throttle, on purpose: the throttle paces messages on the wire, and the
+@@ -250,6 +253,16 @@ internal class AapVideo(private val videoDecoder: VideoDecoder, private val sett
+         )
+     }
+ 
++    private fun consumeAccessUnit(data: ByteArray, offset: Int, size: Int, timestampUs: Long) {
++        if (BuildConfig.TESLINK_HEADLESS) TeslinkReceiverService.receiveVideo(data, offset, size, timestampUs)
++        else videoDecoder.decode(data, offset, size, settings.forceSoftwareDecoding, settings.videoCodec)
++    }
++
++    private fun projectionTimestamp(message: AapMessage, payloadOffset: Int): Long =
++        if (BuildConfig.TESLINK_HEADLESS && payloadOffset == VideoFragmentAssembler.OFFSET_TIMESTAMP_INDICATION &&
++            AudioMediaPayload.requiresAck(message.type) && AudioMediaPayload.offset(message) == payloadOffset)
++            AudioMediaPayload.timestampUs(message) else -1L
++
+     fun process(message: AapMessage): Boolean {
+         val buf = message.data
+         val len = message.size
+@@ -284,12 +297,13 @@ internal class AapVideo(private val videoDecoder: VideoDecoder, private val sett
+         return when (val action = decision.action) {
+             is VideoFragmentAssembler.Action.DecodeWhole -> {
+                 messageBuffer.clear()
+-                videoDecoder.decode(buf, action.payloadOffset, len - action.payloadOffset, settings.forceSoftwareDecoding, settings.videoCodec)
++                consumeAccessUnit(buf, action.payloadOffset, len - action.payloadOffset, projectionTimestamp(message, action.payloadOffset))
+                 true
+             }
+ 
+             is VideoFragmentAssembler.Action.BeginAssembly -> {
+                 messageBuffer.clear()
++                assembledTimestampUs = projectionTimestamp(message, action.payloadOffset)
+                 val bytes = len - action.payloadOffset
+                 if (ensureCapacity(bytes)) {
+                     messageBuffer.put(buf, action.payloadOffset, bytes)
+@@ -350,9 +364,9 @@ internal class AapVideo(private val videoDecoder: VideoDecoder, private val sett
+                         legacyAssembledBuffer = ByteArray(assembledSize + 1024)
+                     }
+                     messageBuffer.get(legacyAssembledBuffer!!, 0, assembledSize)
+-                    videoDecoder.decode(legacyAssembledBuffer!!, 0, assembledSize, settings.forceSoftwareDecoding, settings.videoCodec)
++                    consumeAccessUnit(legacyAssembledBuffer!!, 0, assembledSize, assembledTimestampUs)
+                 } else {
+-                    videoDecoder.decode(messageBuffer.array(), 0, assembledSize, settings.forceSoftwareDecoding, settings.videoCodec)
++                    consumeAccessUnit(messageBuffer.array(), 0, assembledSize, assembledTimestampUs)
+                 }
+ 
+                 messageBuffer.clear()
+@@ -377,6 +391,7 @@ internal class AapVideo(private val videoDecoder: VideoDecoder, private val sett
+         // be closed, or a session that ends mid-frame leaves the next one's first fragments looking
+         // like a truncation.
+         discardNextAssembly = false
++        assembledTimestampUs = -1L
+         assembler.reset()
+         lastAnomalyReportMs = 0L
+     }
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/aap/protocol/messages/ServiceDiscoveryResponse.kt b/app/src/main/java/com/andrerinas/openheadunit/aap/protocol/messages/ServiceDiscoveryResponse.kt
+index 29d9ecc..a81e815 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/protocol/messages/ServiceDiscoveryResponse.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/protocol/messages/ServiceDiscoveryResponse.kt
+@@ -2,6 +2,8 @@ package com.andrerinas.openheadunit.aap.protocol.messages
+ 
+ import android.content.Context
+ import com.andrerinas.openheadunit.App
++import com.andrerinas.openheadunit.automation.TeslaHubProbe
++import com.andrerinas.openheadunit.automation.TeslinkReceiverService
+ import com.andrerinas.openheadunit.aap.AapMessage
+ import com.andrerinas.openheadunit.aap.NarrowBandProfilePolicy
+ import com.andrerinas.openheadunit.aap.VehicleIdentityPolicy
+@@ -117,6 +119,7 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
+                     // Decided once, above every line that reports it: the probe below must
+                     // describe the profile actually being asked for, not the one in Settings.
+                     val announcedFps = announcedFrameRate(context, settings)
++                    TeslaHubProbe.recordAnnouncement(HeadUnitScreenConfig.getDensityDpi(), announcedFps)
+ 
+                     AppLog.i("[ServiceDiscovery] NegotiatedResolution is: ${HeadUnitScreenConfig.getNegotiatedWidth()}x${HeadUnitScreenConfig.getNegotiatedHeight()}")
+                     logNegotiatedCodecCapability(effectiveCodec, announcedFps)
+@@ -185,7 +188,8 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
+ 
+             services.add(input)
+ 
+-            val audioType = if (announcesAac(context, settings, audioConfig.aac)) Media.MediaCodecType.MEDIA_CODEC_AUDIO_AAC_LC else Media.MediaCodecType.MEDIA_CODEC_AUDIO_PCM
++            val browserAudio = TeslinkReceiverService.browserAudioActive
++            val audioType = if (!browserAudio && announcesAac(context, settings, audioConfig.aac)) Media.MediaCodecType.MEDIA_CODEC_AUDIO_AAC_LC else Media.MediaCodecType.MEDIA_CODEC_AUDIO_PCM
+ 
+             // Always add Audio2 (System Sounds) to keep connection alive
+             val audio2 = Control.Service.newBuilder().also { service ->
+@@ -202,7 +206,7 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
+             // the launchers run and a failed launch left it set, so a Native AA session announced
+             // system sounds only and had no audio at all. See AudioSinkAnnouncementPolicy.
+             val isSelfModeSession = App.provide(context).commManager.isLoopbackSession
+-            if (AudioSinkAnnouncementPolicy.announcesMediaAndSpeech(audioConfig.enabled, isSelfModeSession)) {
++            if (browserAudio || AudioSinkAnnouncementPolicy.announcesMediaAndSpeech(audioConfig.enabled, isSelfModeSession)) {
+                 val audio1 = Control.Service.newBuilder().also { service ->
+                     service.id = Channel.ID_AU1
+                     service.mediaSinkService = Control.Service.MediaSinkService.newBuilder().also {
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/automation/AutomationEffectRunner.kt b/app/src/main/java/com/andrerinas/openheadunit/automation/AutomationEffectRunner.kt
+index 5521ed4..5d7d23e 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/automation/AutomationEffectRunner.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/automation/AutomationEffectRunner.kt
+@@ -62,7 +62,7 @@ object AutomationEffectRunner {
+                     // One fixed shape, so two arms of a test round can share a capture and still be
+                     // told apart. WARN so it survives an INFO-filtered export.
+                     AppLog.w("AutomationMarker: ${effect.text}")
+-                AutomationCommandPolicy.Effect.QueryState -> putState(component, reply)
++                AutomationCommandPolicy.Effect.QueryState -> putState(context, component, reply)
+             }
+         }
+         return ok
+@@ -191,7 +191,7 @@ object AutomationEffectRunner {
+      * The answer to "which build is this, and what is it doing" in one call. The commit is what
+      * makes it useful: version name and code do not move between two candidates of the same fix.
+      */
+-    private fun putState(component: AppComponent, reply: JSONObject) {
++    private fun putState(context: Context, component: AppComponent, reply: JSONObject) {
+         val comm = component.commManager
+         reply.put("versionName", BuildConfig.VERSION_NAME)
+             .put("versionCode", BuildConfig.VERSION_CODE)
+@@ -201,6 +201,7 @@ object AutomationEffectRunner {
+             .put("wireless", comm.isWirelessSession)
+             .put("wifiMode", component.settings.wifiConnectionMode.toString())
+             .put("state", comm.connectionState.value.let { it::class.java.simpleName })
++            .put("teslaHubProbe", TeslaHubProbe.snapshot(context, component))
+     }
+ 
+     private fun logLevelOf(level: String) = when (level) {
+@@ -212,3 +213,35 @@ object AutomationEffectRunner {
+         else -> LogExporter.LogLevel.SILENT
+     }
+ }
++
++/** Tesla Hub diagnostics extension, 2026-10-13. SPDX-License-Identifier: AGPL-3.0-or-later. */
++object TeslaHubProbe {
++    @Volatile private var announcedDpi: Int? = null
++    @Volatile private var announcedFps: Int? = null
++
++    fun recordAnnouncement(dpi: Int, fps: Int) {
++        announcedDpi = dpi
++        announcedFps = fps
++    }
++
++    fun snapshot(context: Context, component: AppComponent): JSONObject {
++        val transportStarted = component.commManager.isConnected &&
++            component.commManager.connectionState.value is com.andrerinas.openheadunit.connection.CommManager.ConnectionState.TransportStarted
++        val video = component.videoDecoder
++        val hasFrames = transportStarted && video.framesRenderedThisSession > 0
++        val lastFrame = video.diagnosticLastFrameMs
++        return JSONObject().put("probeVersion", 1)
++            .put("startedAutomatically", transportStarted && TeslaHubPhoneOwnership.automatic(context))
++            .put("transportStarted", transportStarted)
++            .put("framesRendered", if (transportStarted) video.framesRenderedThisSession else 0L)
++            .put("decodedWidth", if (hasFrames) video.videoWidth else JSONObject.NULL)
++            .put("decodedHeight", if (hasFrames) video.videoHeight else JSONObject.NULL)
++            .put("announcedWidth", if (transportStarted) com.andrerinas.openheadunit.utils.HeadUnitScreenConfig.getNegotiatedWidth() else JSONObject.NULL)
++            .put("announcedHeight", if (transportStarted) com.andrerinas.openheadunit.utils.HeadUnitScreenConfig.getNegotiatedHeight() else JSONObject.NULL)
++            .put("announcedDpi", if (transportStarted) announcedDpi ?: JSONObject.NULL else JSONObject.NULL)
++            .put("announcedFps", if (transportStarted) announcedFps ?: JSONObject.NULL else JSONObject.NULL)
++            .put("codec", if (transportStarted) video.diagnosticCodec ?: JSONObject.NULL else JSONObject.NULL)
++            .put("lastFrameAgeMs", if (hasFrames && lastFrame > 0L) (android.os.SystemClock.elapsedRealtime() - lastFrame).coerceAtLeast(0L) else JSONObject.NULL)
++            .put("audioSinks", if (transportStarted) JSONObject(component.audioDecoder.diagnosticSinks().mapKeys { it.key.toString() }) else JSONObject())
++    }
++}
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/automation/TeslaHubPhoneActivity.kt b/app/src/main/java/com/andrerinas/openheadunit/automation/TeslaHubPhoneActivity.kt
+new file mode 100644
+index 0000000..53e2215
+--- /dev/null
++++ b/app/src/main/java/com/andrerinas/openheadunit/automation/TeslaHubPhoneActivity.kt
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package com.andrerinas.openheadunit.automation
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.media.AudioManager
++import android.os.Bundle
++import androidx.appcompat.app.AppCompatActivity
++import androidx.core.content.ContextCompat
++import com.andrerinas.openheadunit.App
++import com.andrerinas.openheadunit.aap.AapProjectionActivity
++import com.andrerinas.openheadunit.aap.AapService
++import com.andrerinas.openheadunit.utils.Settings
++
++/** Internal activity for the user's landscape phone display profile. */
++class TeslaHubPhoneActivity : AppCompatActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        val component = App.provide(this)
++        val prefs = com.teslahub.app.HubPreferences(this)
++        if (!com.teslahub.app.AndroidAutoController.acceptsPhoneStart(intent.getLongExtra("phoneRequest", -1))) {
++            finish(); return
++        }
++        if (!component.settings.hasAcceptedDisclaimer) { finish(); return }
++        if (!component.commManager.isConnected) {
++            val settings = component.settings
++            settings.resolutionId = if (prefs.resolution == 1080) 3 else 2
++            settings.videoCodec = "H.264"
++            settings.fpsLimit = prefs.fps
++            settings.dpiPixelDensity = prefs.dpi
++            settings.screenOrientation = Settings.ScreenOrientation.LANDSCAPE
++            settings.fullscreenMode = Settings.FullscreenMode.IMMERSIVE
++            settings.videoFitMode = Settings.VideoFitMode.CONTAIN
++            settings.pixelAspectRatioE4 = 10000
++            settings.forceSoftwareDecoding = false
++            settings.enableAudioSink = true
++            settings.separateAudioStreams = false
++            settings.mediaAudioStream = AudioManager.STREAM_MUSIC
++            // Only an explicit phone-mode request may open the landscape renderer.
++            settings.autoStartBluetoothDeviceMacs = emptySet()
++            settings.autoDisconnectBluetoothDeviceMacs = emptySet()
++            settings.autoStartSelfMode = false
++            settings.autoStartOnBoot = false
++            settings.autoStartOnScreenOn = false
++            settings.autoStartOnUsb = false
++            settings.autoStartOnWifi = false
++            settings.primaryConnection = Settings.ConnectionKind.SELF_MODE
++            settings.connectionModes = setOf(Settings.ConnectionMode.SELF)
++            TeslaHubPhoneOwnership.set(this, false)
++            ContextCompat.startForegroundService(this,
++                Intent(this, AapService::class.java).setAction(AapService.ACTION_START_SELF_MODE))
++        } else {
++            // A deliberate manual start takes ownership away from automatic shutdown.
++            TeslaHubPhoneOwnership.set(this, false)
++        }
++        startActivity(AapProjectionActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
++        finish()
++    }
++}
++
++object TeslaHubPhoneOwnership {
++    fun automatic(context: Context) = context.getSharedPreferences("teslahub_phone", Context.MODE_PRIVATE)
++        .getBoolean("automatic", false)
++    fun set(context: Context, value: Boolean) {
++        context.getSharedPreferences("teslahub_phone", Context.MODE_PRIVATE).edit().putBoolean("automatic", value).apply()
++    }
++}
++
++class TeslaHubPhoneStopReceiver : BroadcastReceiver() {
++    override fun onReceive(context: Context, intent: Intent) {
++        if (intent.action != "com.teslahub.receiver.STOP_AUTOMATIC" || !TeslaHubPhoneOwnership.automatic(context)) return
++        TeslaHubPhoneOwnership.set(context, false)
++        if (AapService.instance != null) {
++            // Use the existing foreground service's normal graceful stop, including UI exit.
++            context.startService(Intent(context, AapService::class.java).setAction(AapService.ACTION_STOP_SERVICE))
++        }
++    }
++}
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/automation/TeslaHubPhoneEngine.kt b/app/src/main/java/com/andrerinas/openheadunit/automation/TeslaHubPhoneEngine.kt
+new file mode 100644
+index 0000000..2dff45c
+--- /dev/null
++++ b/app/src/main/java/com/andrerinas/openheadunit/automation/TeslaHubPhoneEngine.kt
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package com.andrerinas.openheadunit.automation
++
++import android.app.Activity
++import android.app.AlertDialog
++import android.content.Context
++import android.content.Intent
++import android.text.Html
++import android.widget.CheckBox
++import android.widget.LinearLayout
++import android.widget.ScrollView
++import android.widget.TextView
++import com.andrerinas.openheadunit.App
++import com.andrerinas.openheadunit.R
++import com.andrerinas.openheadunit.aap.AapService
++import com.teslahub.app.AndroidAutoController
++import com.teslahub.app.ReceiverSessionEvidence
++import org.json.JSONObject
++
++/** Direct in-process integration; the controller and real receiver are one Android application. */
++class TeslaHubPhoneEngine(private val context: Context) : AndroidAutoController.Engine {
++    @Suppress("DEPRECATION")
++    private fun aaVersion(): String? = try {
++        context.packageManager.getPackageInfo("com.google.android.projection.gearhead", 0).versionName
++    } catch (_: Exception) { null }
++    override fun snapshot(): JSONObject {
++        val component = App.provide(context)
++        return TeslaHubProbe.snapshot(context, component)
++            .put("connected", component.commManager.isConnected)
++            .put("state", component.commManager.connectionState.value.javaClass.simpleName)
++            .put("androidAutoVersion", aaVersion() ?: "Not installed")
++            .put("headunitServerRequired", aaVersion()?.let(ReceiverSessionEvidence::supportsServerSelfMode) ?: true)
++            .put("setupAccepted", component.settings.hasAcceptedDisclaimer)
++            .put("serviceRunning", AapService.instance != null)
++            .put("receiverAutomatic", TeslaHubPhoneOwnership.automatic(context))
++    }
++    override fun start(context: Context, requestId: Long) {
++        check(aaVersion() != null) { "Install Android Auto first" }
++        check(ReceiverSessionEvidence.supportsServerSelfMode(aaVersion())) { "This build requires Android Auto 17.4 or newer for supported same-phone mode" }
++        check(App.provide(context).settings.hasAcceptedDisclaimer) { "Read and accept the receiver notice in Android Auto setup first" }
++        context.startActivity(Intent(context, TeslaHubPhoneActivity::class.java)
++            .putExtra("phoneRequest", requestId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++    }
++    override fun stop(automaticOnly: Boolean) {
++        if (automaticOnly && !TeslaHubPhoneOwnership.automatic(context)) return
++        TeslaHubPhoneOwnership.set(context, false)
++        if (AapService.instance != null)
++            context.startService(Intent(context, AapService::class.java).setAction(AapService.ACTION_STOP_SERVICE))
++    }
++    override fun setup(activity: Activity) {
++        val settings = App.provide(context).settings
++        val column = LinearLayout(activity).apply {
++            orientation = LinearLayout.VERTICAL; setPadding(32, 20, 32, 20)
++        }
++        column.addView(TextView(activity).apply {
++            text = Html.fromHtml(activity.getString(R.string.disclaimer_text), Html.FROM_HTML_MODE_LEGACY)
++            textSize = 15f
++        })
++        val accept = CheckBox(activity).apply {
++            text = activity.getString(R.string.onb_safety_accept)
++            isChecked = settings.hasAcceptedDisclaimer
++        }
++        column.addView(accept)
++        val dialog = AlertDialog.Builder(activity).setTitle("Android Auto receiver")
++            .setView(ScrollView(activity).apply { addView(column) })
++            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
++        dialog.setOnShowListener {
++            val save = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
++            save.isEnabled = accept.isChecked
++            accept.setOnCheckedChangeListener { _, checked -> save.isEnabled = checked }
++            save.setOnClickListener { settings.hasAcceptedDisclaimer = true; dialog.dismiss(); com.teslahub.app.DriveEvents.changed(context) }
++        }
++        dialog.show()
++    }
++}
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt b/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
+index d7d0326..d43f901 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
+@@ -1538,7 +1538,10 @@ class CommManager(
+         // Self-guarding against the re-entrant second call described above: the flag is consumed
+         // here, so the second pass sees a session that never reached the handshake and counts
+         // nothing.
+-        noteSessionEnded(renderedAnyFrame = videoDecoder.framesRenderedThisSession > 0L, deliberateEnd = reason != DisconnectReason.CONNECTION_ENDED)
++        val receivedPicture = if (com.andrerinas.openheadunit.BuildConfig.TESLINK_HEADLESS) {
++            com.andrerinas.openheadunit.automation.TeslinkReceiverService.hasReceivedPictures()
++        } else videoDecoder.framesRenderedThisSession > 0L
++        noteSessionEnded(renderedAnyFrame = receivedPicture, deliberateEnd = reason != DisconnectReason.CONNECTION_ENDED)
+         // The close is in its own phase because it is the one that must happen: a throw from the
+         // ByeBye send or either decoder stop used to skip it, leaving the phone's head unit server
+         // holding a peer that never came back. See TeardownGuard.
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/helper/NearbySocket.kt b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/helper/NearbySocket.kt
+index 3d43fba..7e332db 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/helper/NearbySocket.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/helper/NearbySocket.kt
+@@ -73,7 +73,8 @@ class NearbySocket : Socket() {
+         }
+ 
+     override fun isConnected() = !retired
+-    override fun isClosed() = retired
++    // Keep Socket.isClosed() tied to the inherited descriptor. Socket.close()
++    // may call it after the payload streams have already been marked retired.
+ 
+     override fun getInetAddress(): InetAddress = InetAddress.getLoopbackAddress()
+ 
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/decoder/audio/AudioDecoder.kt b/app/src/main/java/com/andrerinas/openheadunit/decoder/audio/AudioDecoder.kt
+index 64677b2..4eec5c0 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/decoder/audio/AudioDecoder.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/decoder/audio/AudioDecoder.kt
+@@ -22,6 +22,10 @@ class AudioDecoder {
+ 
+     private val audioTracks = ConcurrentHashMap<Int, AudioTrackWrapper>(3)
+     private var mixer: AudioMixer? = null
++
++    // Tesla Hub Phase 3 diagnostics, 2026-10-13. Configured sinks are not playback proof.
++    @Synchronized fun diagnosticSinks(): Map<Int, String> =
++        audioTracks.mapValues { (_, track) -> track.builtCodec().name }
+     internal data class PlaybackCallbacks(
+         val activity: (Int, Any) -> Unit = { _, _ -> },
+         val registered: (Int, Any) -> Unit = { _, _ -> },
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/decoder/video/VideoDecoder.kt b/app/src/main/java/com/andrerinas/openheadunit/decoder/video/VideoDecoder.kt
+index 4303036..6f6f2a9 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/decoder/video/VideoDecoder.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/decoder/video/VideoDecoder.kt
+@@ -586,6 +586,10 @@ class VideoDecoder(
+     val videoWidth: Int get() = mWidth
+     val videoHeight: Int get() = mHeight
+ 
++    // Tesla Hub Phase 3 diagnostics, 2026-10-13. No video payload leaves this process.
++    val diagnosticCodec: String? get() = if (running) currentCodecType.displayName else null
++    val diagnosticLastFrameMs: Long get() = lastFrameRenderedMs
++
+     /**
+      * Whether any frame of the current session has rendered. Distinguishes a decoder rebuilt under a
+      * live, proven stream from one that has never worked, which [lastFrameRenderedMs] cannot: every
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/utils/HeadUnitScreenConfig.kt b/app/src/main/java/com/andrerinas/openheadunit/utils/HeadUnitScreenConfig.kt
+index 7c0b3fb..ff76b7c 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/HeadUnitScreenConfig.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/HeadUnitScreenConfig.kt
+@@ -174,6 +174,16 @@ object HeadUnitScreenConfig {
+ 
+ 
+     fun init(context: Context, displayMetrics: DisplayMetrics, settings: Settings) {
++        if (com.andrerinas.openheadunit.BuildConfig.TESLINK_HEADLESS) {
++            currentSettings = settings
++            negotiatedResolutionType = Control.Service.MediaSinkService.VideoConfiguration.VideoCodecResolutionType._1280x720
++            screenWidthPx = 1280
++            screenHeightPx = 720
++            densityDpi = 200
++            scaleFactor = 1f
++            videoFitMode = Settings.VideoFitMode.CONTAIN
++            return
++        }
+         videoFitMode = settings.videoFitMode
+         forcedScale = settings.forcedScale && settings.viewMode == Settings.ViewMode.SURFACE
+ 
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/utils/Settings.kt b/app/src/main/java/com/andrerinas/openheadunit/utils/Settings.kt
+index 3cef89a..1f6b8a2 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/Settings.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/Settings.kt
+@@ -93,9 +93,10 @@ class Settings(private val context: Context) {
+         }
+ 
+     var resolutionId: Int
+-        get() = prefs.getInt("resolutionId", 0)
++        get() = prefs.getInt("resolutionId", 2)
+         set(value) = prefs.edit().putInt("resolutionId", value).apply()
+ 
++    // Tesla Hub's explicit browser profile uses a square-pixel virtual canvas, independent of phone windows.
+     // How the video is fitted into the panel, in CSS object-fit terms: FILL stretches,
+     // CONTAIN letterboxes, COVER crops. Migrated from the old "stretch_to_fill" boolean,
+     // which the legacy forcedScale/SurfaceView path read inverted (true = bars), so the
+@@ -1038,16 +1039,16 @@ class Settings(private val context: Context) {
+                 prefs.edit().putInt("wifi-connection-mode", 3).remove("native-aa-wireless").apply()
+                 return WifiLauncherMode.NATIVE
+             }
+-            return WifiLauncherMode.byIdOrDefault(prefs.getInt("wifi-connection-mode", -1))
++            return WifiLauncherMode.byIdOrDefault(prefs.getInt("wifi-connection-mode", 1))
+         }
+         set(value) { prefs.edit().putInt("wifi-connection-mode", value.id).apply() }
+ 
+     var videoCodec: String
+-        get() = prefs.getString("video-codec", "Auto")!!
++        get() = prefs.getString("video-codec", "H.264")!!
+         set(value) { prefs.edit().putString("video-codec", value).apply() }
+ 
+     var fpsLimit: Int
+-        get() = prefs.getInt("fps-limit", 60)
++        get() = prefs.getInt("fps-limit", 30)
+         set(value) { prefs.edit().putInt("fps-limit", value).apply() }
+ 
+     /**
+@@ -1167,7 +1168,7 @@ class Settings(private val context: Context) {
+      * nothing, which is what frees the physical microphone for a Bluetooth headset or intercom.
+      */
+     var useHeadUnitMicrophone: Boolean
+-        get() = prefs.getBoolean("use-head-unit-microphone", true)
++        get() = prefs.getBoolean("use-head-unit-microphone", false)
+         set(value) {
+             prefs.edit().putBoolean("use-head-unit-microphone", value).apply()
+         }
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/utils/SystemUI.kt b/app/src/main/java/com/andrerinas/openheadunit/utils/SystemUI.kt
+index c40c833..dd9f686 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/SystemUI.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/SystemUI.kt
+@@ -25,8 +25,10 @@ object SystemUI {
+         notesCanvas: Boolean = true,
+         onInsetsChanged: (() -> Unit)? = null,
+     ) {
+-        // Always keep screen on for Headunit functionality
+-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++        // Phone mode keeps this preference during every fullscreen/focus reapplication.
++        if (notesCanvas && com.teslahub.app.HubPreferences(root.context).keepScreenOn)
++            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+ 
+         // Handle Display Cutout (Notch) for Android P+
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 1c461c6..198c08e 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -191,7 +191,7 @@
+     <string name="video">Android Auto</string>
+     <string name="self_mode">Self Mode</string>
+     <string name="to_android_auto">To Android Auto</string>
+-    <string name="title">Open Headunit</string>
++    <string name="title">Teslink</string>
+     <string name="remove">Remove</string>
+     <string name="usb">USB</string>
+     <string name="wifi">WiFi</string>
+diff --git a/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/blink/BlinkAutoSerialChannelTest.kt b/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/blink/BlinkAutoSerialChannelTest.kt
+index ec5466b..bedee82 100644
+--- a/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/blink/BlinkAutoSerialChannelTest.kt
++++ b/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/blink/BlinkAutoSerialChannelTest.kt
+@@ -133,7 +133,10 @@ class BlinkAutoSerialChannelTest {
+             pidof() { $pidofBody; }
+             $guard
+         """.trimIndent()
+-        return ProcessBuilder("sh", "-c", script).start().waitFor()
++        // Pass the exact multiline script on stdin, including its quotes on Windows hosts.
++        val shell = ProcessBuilder("sh", "-s").start()
++        shell.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(script); it.newLine() }
++        return shell.waitFor()
+     }
+ 
+     private fun expectIOException(block: () -> Unit) {
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 60cf04e..4d3d82f 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -6,7 +6,7 @@ buildscript {
+     }
+     dependencies {
+         classpath("com.android.tools.build:gradle:8.13.2")
+-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
++        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.20")
+     }
+ }
+ 
+diff --git a/contract/src/main/java/com/andrerinas/openheadunit/contract/HeadUnitIntent.kt b/contract/src/main/java/com/andrerinas/openheadunit/contract/HeadUnitIntent.kt
+index a12d8d4..5672a3c 100644
+--- a/contract/src/main/java/com/andrerinas/openheadunit/contract/HeadUnitIntent.kt
++++ b/contract/src/main/java/com/andrerinas/openheadunit/contract/HeadUnitIntent.kt
+@@ -12,7 +12,7 @@ import android.view.KeyEvent
+  */
+ 
+ object HeadUnit {
+-    const val packageName = "com.andrerinas.headunitrevived"
++    const val packageName = "com.teslahub.app"
+ }
+ 
+ class KeyIntent(event: KeyEvent): Intent(action) {
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index f94bd12..bca7f3b 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -2,6 +2,10 @@ import org.gradle.kotlin.dsl.maven
+ import org.gradle.kotlin.dsl.repositories
+ 
+ include(":app", ":contract")
++val hubRoot = providers.gradleProperty("teslaHubControllerRoot").orNull
++    ?: throw GradleException("Build the single Tesla Hub app with tools/Build-App.ps1")
++include(":controller")
++project(":controller").projectDir = java.io.File(hubRoot, "app")
+ 
+ 
+ rootProject.name = "open-headunit"
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/aap/AapAudio.kt b/app/src/main/java/com/andrerinas/openheadunit/aap/AapAudio.kt
+index 39defc9..716513e 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapAudio.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapAudio.kt
+@@ -7,6 +7,7 @@ import android.os.Build
+ import android.os.Handler
+ import android.os.Looper
+ import android.os.SystemClock
++import com.andrerinas.openheadunit.automation.TeslinkReceiverService
+ import com.andrerinas.openheadunit.aap.protocol.AudioConfigs
+ import com.andrerinas.openheadunit.aap.protocol.Channel
+ import com.andrerinas.openheadunit.aap.protocol.proto.Control
+@@ -163,6 +164,7 @@ internal class AapAudio(
+      */
+     fun shouldHonourProtocolFocusRequest(isRelease: Boolean): Boolean {
+         if (isRelease) return true
++        if (TeslinkReceiverService.browserAudioActive) return false
+ 
+         // isAudioChannel: the notification arrives on the control channel, but the question being
+         // asked is about audio focus. The flag means "this is an audio-focus decision", not "this
+@@ -378,6 +380,13 @@ internal class AapAudio(
+     fun process(message: AapMessage): Boolean {
+         if (!AudioMediaPayload.isMedia(message.type)) return false
+         val offset = AudioMediaPayload.offset(message)
++        if (TeslinkReceiverService.browserAudioActive) {
++            if (offset >= 0 && AudioMediaPayload.requiresAck(message.type) &&
++                (sinkCodecs[message.channel] ?: defaultCodec) == AudioSinkCodec.PCM)
++                TeslinkReceiverService.receivePcm(message.channel, message.data, offset,
++                    message.size - offset, AudioMediaPayload.timestampUs(message))
++            return true
++        }
+         if (offset >= 0) {
+             if (AudioMediaPayload.requiresAck(message.type)) {
+                 notePcmTiming(message, message.size - offset)
+@@ -552,6 +561,7 @@ internal class AapAudio(
+      * [AudioSinkSetupPolicy] carries what that cost.
+      */
+     fun precreateAudioTrack(channel: Int) {
++        if (TeslinkReceiverService.browserAudioActive) return
+         if (!Channel.isAudio(channel)) return
+         val hasLiveTrack = audioDecoder.getTrack(channel, decoderSession) != null
+         if (!AudioSinkSetupPolicy.rebuilds(hasLiveTrack, audioDecoder.sinkCodecFor(channel, decoderSession), sinkCodecs[channel])) {
+@@ -564,6 +574,7 @@ internal class AapAudio(
+ 
+     /** The sink is ready at Setup; Start can warm its output before the first PCM arrives. */
+     fun preparePlayback(channel: Int) {
++        if (TeslinkReceiverService.browserAudioActive) return
+         pcmTiming[channel]?.reset()
+         if (!enableAudioSink || !Channel.isAudio(channel)) return
+         audioDecoder.preparePlayback(channel, decoderSession)?.let { onAudioPlaybackStarted(channel, it) }
